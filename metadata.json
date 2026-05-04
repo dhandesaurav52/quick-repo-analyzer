@@ -1,0 +1,6 @@
+{
+  "name": "Repo Analyzer",
+  "description": "Analyze GitHub repositories for structure, languages, dependencies, and DevOps configurations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
