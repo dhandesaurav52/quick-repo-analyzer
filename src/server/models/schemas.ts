@@ -19,14 +19,18 @@ export interface AnalyzeResponse {
   };
   size: string;
   languages: string[];
+  frameworks: string[];
   dependencies: {
-    node: string[];
-    python: string[];
+    node: { name: string; version: string }[];
+    python: { name: string; version: string }[];
   };
   devops: {
     docker: boolean;
     jenkins: boolean;
     github_actions: boolean;
+    gitlab_ci: boolean;
+    circleci: boolean;
+    travisci: boolean;
     terraform: boolean;
     kubernetes: boolean;
   };

@@ -1,6 +1,5 @@
 import * as git from 'isomorphic-git';
-// @ts-ignore
-import http from 'isomorphic-git/http/node/index.js';
+import http from 'isomorphic-git/http/node';
 import fs from 'fs-extra';
 import path from 'path';
 
@@ -25,17 +24,66 @@ export class GitService {
     }
 
     try {
+      // Proactive check: Verify if the URL is publicly accessible before cloning
+      const response = await fetch(repoUrl, { 
+        method: 'HEAD',
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (compatible; RepoAnalyzer/1.0)'
+        }
+      });
+      if (!response.ok) {
+        if (response.status === 404 || response.status === 403 || response.status === 401) {
+          throw new Error(`The Provided URL is of private Repo. please make it public or clone to analyse it.`);
+        }
+      }
+    } catch (e: any) {
+      if (e.message.includes('public')) throw e;
+      // Fallback if fetch fails for other reasons (e.g. network), let git clone handle it
+    }
+
+    try {
+      const onAuth = () => {
+        const effectiveToken = process.env.GIT_TOKEN || process.env.GITHUB_TOKEN;
+        if (effectiveToken) {
+          return { username: effectiveToken, password: '' };
+        }
+        return undefined;
+      };
+
       await git.clone({
         fs,
         http,
         dir: localPath,
         url: repoUrl,
         singleBranch: false,
+        onAuth,
       });
       return localPath;
     } catch (error: any) {
-      console.error(`Cloning failure: ${error.message}`);
-      throw new Error(`Failed to clone repository: ${error.message}`);
+      const message = error.message;
+      const isPrivateError = message.includes('private Repo') || 
+                            message.includes('401') || 
+                            message.includes('403') || 
+                            message.includes('Forbidden') || 
+                            message.includes('Unauthorized');
+      
+      if (!isPrivateError) {
+        console.error(`Cloning failure: ${message}`);
+      }
+      
+      if (message.includes('401') || message.includes('Unauthorized')) {
+        throw new Error(`The Provided URL is of private Repo. please make it public or clone to analyse it.`);
+      }
+
+      if (message.includes('403') || message.includes('Forbidden')) {
+        throw new Error(`The Provided URL is of private Repo. please make it public or clone to analyse it.`);
+      }
+
+      if (message.includes('404')) {
+        throw new Error(`The Provided URL is of private Repo. please make it public or clone to analyse it.`);
+      }
+      
+      throw new Error(`Failed to clone repository: ${message}`);
     }
   }
 

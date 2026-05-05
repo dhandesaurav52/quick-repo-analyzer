@@ -22,8 +22,14 @@ async function startServer() {
       const result = await analyzerService.analyze(validated.data.repo_url);
       res.json(result);
     } catch (error: any) {
-      console.error("Analysis error:", error);
-      res.status(500).json({ error: "Failed to analyze repository", message: error.message });
+      const isPrivateRepoError = error.message.includes("private Repo");
+      if (!isPrivateRepoError) {
+        console.error("Analysis error:", error);
+      }
+      res.status(isPrivateRepoError ? 400 : 500).json({ 
+        error: isPrivateRepoError ? "Private Repository" : "Failed to analyze repository", 
+        message: error.message 
+      });
     }
   };
 

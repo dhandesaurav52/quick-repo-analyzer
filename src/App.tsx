@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Search, Github, FileText, Folder, Clock, HardDrive, Code2, Boxes, ShieldCheck, AlertCircle, Loader2, ChevronRight, ChevronDown, File } from 'lucide-react';
+import { Search, Github, FileText, Folder, Clock, HardDrive, Code2, Boxes, ShieldCheck, AlertCircle, Loader2, ChevronRight, ChevronDown, File, Activity } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { PipelineFlow } from './components/PipelineFlow';
 
 interface RepoNode {
   name: string;
@@ -21,14 +22,18 @@ interface AnalyzeResponse {
   };
   size: string;
   languages: string[];
+  frameworks: string[];
   dependencies: {
-    node: string[];
-    python: string[];
+    node: { name: string; version: string }[];
+    python: { name: string; version: string }[];
   };
   devops: {
     docker: boolean;
     jenkins: boolean;
     github_actions: boolean;
+    gitlab_ci: boolean;
+    circleci: boolean;
+    travisci: boolean;
     terraform: boolean;
     kubernetes: boolean;
   };
@@ -92,6 +97,15 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<AnalyzeResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [branchFilter, setBranchFilter] = useState('');
+  const [branchSort, setBranchSort] = useState<'name' | 'commits'>('commits');
+
+  const filteredBranches = result?.branches_details
+    .filter(b => b.name.toLowerCase().includes(branchFilter.toLowerCase()))
+    .sort((a, b) => {
+      if (branchSort === 'commits') return b.commit_count - a.commit_count;
+      return a.name.localeCompare(b.name);
+    }) || [];
 
   const handleAnalyze = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -103,7 +117,9 @@ export default function App() {
       const response = await fetch('/api/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ repo_url: url }),
+        body: JSON.stringify({ 
+          repo_url: url
+        }),
       });
 
       const data = await response.json();
@@ -257,6 +273,20 @@ export default function App() {
                       </div>
                     </div>
 
+                    {result.frameworks.length > 0 && (
+                      <div>
+                        <p className="text-sm text-slate-400 mb-2">Frameworks</p>
+                        <div className="flex flex-wrap gap-2">
+                          {result.frameworks.map(framework => (
+                            <span key={framework} className="px-3 py-1 bg-teal-50 text-teal-700 text-sm font-medium rounded-lg border border-teal-100 flex items-center gap-1.5">
+                              <ShieldCheck size={12} className="text-teal-500" />
+                              {framework}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
                     <div className="space-y-4">
                       <div>
                         <p className="text-sm text-slate-400 mb-2 flex items-center gap-2">
@@ -265,8 +295,12 @@ export default function App() {
                         <div className="max-h-32 overflow-y-auto pr-2 custom-scrollbar">
                           <div className="flex flex-wrap gap-1.5">
                             {result.dependencies.node.slice(0, 15).map(dep => (
-                              <span key={dep} className="px-2 py-0.5 bg-slate-100 text-slate-600 text-xs rounded-md">
-                                {dep}
+                              <span key={dep.name} className="px-2 py-0.5 bg-slate-100 text-slate-600 text-xs rounded-md flex items-center gap-1 group relative">
+                                <span className="font-medium">{dep.name}</span>
+                                <span className="text-[10px] opacity-40">{dep.version}</span>
+                                <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-slate-800 text-white text-[10px] rounded opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap z-50">
+                                  {dep.name}@{dep.version}
+                                </div>
                               </span>
                             ))}
                             {result.dependencies.node.length > 15 && (
@@ -275,6 +309,30 @@ export default function App() {
                           </div>
                         </div>
                       </div>
+
+                      {result.dependencies.python.length > 0 && (
+                        <div>
+                          <p className="text-sm text-slate-400 mb-2 flex items-center gap-2">
+                            <Boxes size={14} /> Python Dependencies ({result.dependencies.python.length})
+                          </p>
+                          <div className="max-h-32 overflow-y-auto pr-2 custom-scrollbar">
+                            <div className="flex flex-wrap gap-1.5">
+                              {result.dependencies.python.slice(0, 15).map(dep => (
+                                <span key={dep.name} className="px-2 py-0.5 bg-blue-50 text-blue-600 text-xs rounded-md border border-blue-100 flex items-center gap-1 group relative">
+                                  <span className="font-medium">{dep.name}</span>
+                                  <span className="text-[10px] opacity-50">{dep.version}</span>
+                                  <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-slate-800 text-white text-[10px] rounded opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap z-50">
+                                    {dep.name} {dep.version}
+                                  </div>
+                                </span>
+                              ))}
+                              {result.dependencies.python.length > 15 && (
+                                <span className="text-xs text-slate-400 self-center">+{result.dependencies.python.length - 15} more</span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -282,12 +340,36 @@ export default function App() {
 
               {/* Branches Card */}
               <div className="bg-white p-6 rounded-2xl shadow-md border border-slate-100">
-                <h3 className="text-slate-400 text-xs font-semibold uppercase tracking-wider mb-4 flex items-center gap-2">
-                  <span className="text-indigo-500 font-bold block bg-indigo-50 w-5 h-5 rounded flex items-center justify-center text-[10px]">Y</span>
-                  Branches & Commit Counts ({result.branches_count})
-                </h3>
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+                  <h3 className="text-slate-400 text-xs font-semibold uppercase tracking-wider flex items-center gap-2">
+                    <span className="text-indigo-500 font-bold block bg-indigo-50 w-5 h-5 rounded flex items-center justify-center text-[10px]">Y</span>
+                    Branches & Commit Counts ({result.branches_count})
+                  </h3>
+                  
+                  <div className="flex items-center gap-2">
+                    <div className="relative">
+                      <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                      <input 
+                        type="text" 
+                        placeholder="Filter branches..." 
+                        value={branchFilter}
+                        onChange={(e) => setBranchFilter(e.target.value)}
+                        className="pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-100 rounded-lg outline-none focus:ring-1 focus:ring-indigo-500 transition-all w-full md:w-40"
+                      />
+                    </div>
+                    <select 
+                      value={branchSort}
+                      onChange={(e) => setBranchSort(e.target.value as 'name' | 'commits')}
+                      className="text-xs bg-slate-50 border border-slate-100 rounded-lg px-2 py-1.5 outline-none focus:ring-1 focus:ring-indigo-500 transition-all text-slate-600"
+                    >
+                      <option value="commits">Sort by Commits</option>
+                      <option value="name">Sort by Name</option>
+                    </select>
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {result.branches_details.map(branch => (
+                  {filteredBranches.map(branch => (
                     <div key={branch.name} className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-100">
                       <div className="flex flex-col">
                         <span className="text-sm font-mono font-medium truncate max-w-[150px]">{branch.name}</span>
@@ -299,6 +381,11 @@ export default function App() {
                       </div>
                     </div>
                   ))}
+                  {filteredBranches.length === 0 && (
+                    <div className="col-span-full py-8 text-center text-slate-400 text-sm italic">
+                      No branches match your filter
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -314,24 +401,33 @@ export default function App() {
               </div>
 
               {/* DevOps Card */}
-              <div className="bg-white p-6 rounded-2xl shadow-md border border-slate-100">
-                <h3 className="text-slate-400 text-xs font-semibold uppercase tracking-wider mb-4 flex items-center gap-2">
-                  <ShieldCheck size={14} /> DevOps & Infrastructure
+              <div className="bg-white p-6 rounded-2xl shadow-md border border-slate-100 overflow-hidden">
+                <h3 className="text-slate-400 text-xs font-semibold uppercase tracking-wider mb-2 flex items-center gap-2">
+                  <Activity size={14} className="text-indigo-500" />
+                  CI/CD Pipeline Visualization
                 </h3>
-                <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-                  {Object.entries(result.devops).map(([key, detected]) => (
-                    <div 
-                      key={key} 
-                      className={`p-4 rounded-xl border transition-all ${
-                        detected 
-                        ? 'bg-emerald-50 border-emerald-100 text-emerald-700 shadow-sm shadow-emerald-50' 
-                        : 'bg-slate-50 border-slate-100 text-slate-400 grayscale opacity-60'
-                      }`}
-                    >
-                      <p className="text-xs font-bold uppercase mb-1">{key.replace('_', ' ')}</p>
-                      <p className="text-sm font-medium">{detected ? 'Detected' : 'Not Found'}</p>
-                    </div>
-                  ))}
+                
+                <PipelineFlow devops={result.devops} />
+
+                <div className="mt-6 pt-6 border-t border-slate-50">
+                  <h3 className="text-slate-400 text-xs font-semibold uppercase tracking-wider mb-4 flex items-center gap-2">
+                    <ShieldCheck size={14} /> Tools & Infrastructure Details
+                  </h3>
+                  <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3">
+                    {Object.entries(result.devops).map(([key, detected]) => (
+                      <div 
+                        key={key} 
+                        className={`p-3 rounded-xl border transition-all text-center ${
+                          detected 
+                          ? 'bg-emerald-50 border-emerald-100 text-emerald-700 shadow-sm shadow-emerald-50' 
+                          : 'bg-slate-50 border-slate-100 text-slate-400 grayscale opacity-60'
+                        }`}
+                      >
+                        <p className="text-[9px] font-bold uppercase mb-1 truncate">{key.replace('_Symbol', '').replace('_', ' ')}</p>
+                        <p className="text-[11px] font-medium leading-none">{detected ? 'Active' : 'N/A'}</p>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               </div>
             </motion.div>

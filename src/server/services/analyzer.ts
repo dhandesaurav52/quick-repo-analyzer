@@ -43,6 +43,7 @@ export class AnalyzerService {
       },
       size: size,
       languages: detection.languages,
+      frameworks: detection.frameworks,
       dependencies: detection.dependencies,
       devops: detection.devops,
       branches_count: branches.count,
